@@ -1,0 +1,449 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Simulador HMI - Planta Concentradora</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+    <style>
+        :root {
+            --bg-principal: #f4f7f9; --bg-panel: #ffffff; --texto-oscuro: #1e293b;
+            --texto-mutado: #64748b; --borde: #e2e8f0; --primario: #0f172a;
+            --naranja: #ea580c; --verde: #10b981; --rojo: #ef4444; --rojo-fondo: #fef2f2;
+        }
+        * { margin: 0; padding: 0; box-sizing: border-box; font-family: 'Segoe UI', system-ui, sans-serif; }
+        body { background-color: var(--bg-principal); color: var(--texto-oscuro); padding-bottom: 50px; }
+        
+        header { background-color: var(--bg-panel); border-bottom: 1px solid var(--borde); padding: 16px 30px; display: flex; justify-content: space-between; align-items: center; box-shadow: 0 2px 10px rgba(0,0,0,0.03); }
+        .logo-titulo { display: flex; align-items: center; gap: 15px; }
+        .logo-titulo h1 { font-size: 20px; font-weight: 800; color: var(--primario); }
+        .tag-area { background-color: #f8fafc; border: 1px solid var(--borde); padding: 4px 10px; border-radius: 4px; font-size: 12px; font-weight: 700; color: var(--naranja); }
+        
+        .contenedor { max-width: 1350px; margin: 25px auto; padding: 0 20px; }
+        
+        .toolbar { background-color: var(--bg-panel); border: 1px solid var(--borde); border-radius: 8px; padding: 12px 20px; margin-bottom: 20px; display: flex; justify-content: space-between; align-items: center; }
+        .upload-section label { font-size: 13px; font-weight: 700; margin-right: 10px; }
+        .nav-section { display: flex; gap: 10px; align-items: center; }
+        .btn-nav { background-color: var(--bg-principal); border: 1px solid var(--borde); padding: 8px 16px; border-radius: 6px; font-size: 12px; font-weight: 700; cursor: pointer; transition: 0.2s; }
+        .btn-nav:hover:not(:disabled) { background-color: #e2e8f0; }
+        .btn-nav:disabled { opacity: 0.4; cursor: not-allowed; }
+        .lbl-registro { font-size: 12px; font-weight: 800; color: var(--naranja); background: #fff7ed; padding: 8px 15px; border-radius: 6px; border: 1px solid #fed7aa; }
+
+        .layout { display: grid; grid-template-columns: 1fr; gap: 20px; }
+        @media (min-width: 1000px) { .layout { grid-template-columns: 420px 1fr; } }
+        
+        .panel { background-color: var(--bg-panel); border: 1px solid var(--borde); border-radius: 12px; padding: 20px; box-shadow: 0 4px 6px -1px rgba(0,0,0,0.03); }
+        .panel-header { font-size: 13px; font-weight: 800; text-transform: uppercase; color: var(--primario); margin-bottom: 15px; padding-bottom: 10px; border-bottom: 2px solid var(--bg-principal); display: flex; align-items: center; gap: 8px; }
+        .panel-header::before { content: ''; display: block; width: 4px; height: 14px; background-color: var(--naranja); border-radius: 2px; }
+        
+        .input-group { margin-bottom: 20px; background-color: #fafbfc; border: 1px solid #edf2f7; border-radius: 8px; padding: 15px; }
+        .group-title { font-size: 11px; font-weight: 700; color: var(--texto-mutado); text-transform: uppercase; margin-bottom: 10px; }
+        .input-row { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; }
+        .input-label strong { font-size: 12px; display: block; }
+        .input-label small { font-size: 10px; color: var(--texto-mutado); }
+        .input-control input, .input-control select { width: 110px; text-align: right; padding: 6px 10px; border: 1px solid #cbd5e1; border-radius: 6px; font-size: 13px; font-weight: 700; color: var(--primario); outline: none; }
+        .input-control input:out-of-range { border-color: var(--rojo); background-color: var(--rojo-fondo); color: var(--rojo); }
+        
+        .col-derecha { display: flex; flex-direction: column; gap: 15px; }
+        
+        .status-banner { display: flex; justify-content: space-between; padding: 15px 20px; border-radius: 8px; font-weight: 700; font-size: 13px; transition: 0.3s; }
+        .status-ok { background-color: #f0fdf4; color: #166534; border: 1px solid #bbf7d0; }
+        .status-warn { background-color: #fef2f2; color: #991b1b; border: 1px solid #fecaca; }
+        .status-trip { background-color: #f8fafc; color: #475569; border: 1px solid #e2e8f0; }
+
+        /* ================= ANIMACIÓN DEL MOLINO ================= */
+        .mill-view { display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 25px; background: linear-gradient(to bottom, #ffffff, #f8fafc); border-radius: 12px; border: 1px solid var(--borde); }
+        
+        .mill-circle { 
+            width: 120px; 
+            height: 120px; 
+            border: 8px dashed #cbd5e1; 
+            border-radius: 50%; 
+            position: relative; 
+            display: flex; 
+            justify-content: center; 
+            align-items: center; 
+            background-color: white; 
+            margin-bottom: 15px;
+            transition: all 0.3s ease;
+        }
+        
+        .mill-axle { 
+            width: 24px; 
+            height: 24px; 
+            background-color: #94a3b8; 
+            border-radius: 50%; 
+            border: 4px solid white; 
+            z-index: 10;
+        }
+
+        .mill-active { 
+            animation: spin 3s linear infinite; 
+            border-color: var(--verde); 
+            box-shadow: 0 0 15px rgba(16, 185, 129, 0.2);
+        }
+        .mill-active .mill-axle { 
+            background-color: var(--verde); 
+        }
+
+        @keyframes spin { 
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); } 
+        }
+        /* ======================================================== */
+
+        .kpi-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 15px; }
+        .kpi-card { background: var(--bg-panel); border: 1px solid var(--borde); border-radius: 8px; padding: 15px; }
+        .kpi-title { font-size: 11px; font-weight: 700; color: var(--texto-mutado); text-transform: uppercase; margin-bottom: 8px; }
+        .kpi-val { font-size: 24px; font-weight: 800; color: var(--primario); }
+        .kpi-unit { font-size: 12px; font-weight: 600; color: var(--texto-mutado); }
+        .val-danger { color: var(--rojo); }
+        
+        .progress-track { width: 100%; height: 6px; background-color: #e2e8f0; border-radius: 3px; margin-top: 12px; overflow: hidden;}
+        .progress-fill { height: 100%; background-color: var(--verde); width: 0%; transition: width 0.4s ease; }
+        .fill-danger { background-color: var(--rojo); }
+        
+        .btn-export { width: 100%; background-color: var(--primario); color: white; border: none; padding: 14px; border-radius: 8px; font-weight: 700; font-size: 12px; cursor: pointer; text-transform: uppercase; transition: 0.2s; }
+        .btn-export:hover:not(:disabled) { background-color: #1e293b; }
+        .btn-export:disabled { background-color: #cbd5e1; cursor: not-allowed; }
+    </style>
+</head>
+<body>
+
+    <header>
+        <div class="logo-titulo">
+            <h1>SIMULADOR GEMELO DIGITAL</h1>
+            <div class="tag-area">MINERAL POLIMETÁLICO (Gs: 3.1)</div>
+        </div>
+    </header>
+
+    <div class="contenedor">
+        
+        <div class="toolbar">
+            <div class="upload-section">
+                <label for="excelFile"> Vincular Datos Históricos (Excel):</label>
+                <input type="file" id="excelFile" accept=".xlsx, .xls, .csv" onchange="importarExcel(this)">
+            </div>
+            <div class="nav-section" id="controlesNav" style="display: none;">
+                <button class="btn-nav" id="btnPrev" onclick="cambiarFila(-1)">◀ Atrás</button>
+                <div class="lbl-registro" id="lblFila">REGISTRO: 0 / 0</div>
+                <button class="btn-nav" id="btnNext" onclick="cambiarFila(1)">Siguiente ▶</button>
+            </div>
+        </div>
+
+        <div class="layout">
+            
+            <div class="panel">
+                <div class="panel-header">Variables Operativas de Planta</div>
+                
+                <div class="input-group">
+                    <div class="group-title">Sistema Motriz</div>
+                    <div class="input-row">
+                        <div class="input-label"><strong>Estado [XS-001]</strong></div>
+                        <div class="input-control">
+                            <select id="inEstado" onchange="ejecutarCalculos()">
+                                <option value="ACTIVO">RUN (Activo)</option>
+                                <option value="PARADA">TRIP (Detenido)</option>
+                            </select>
+                        </div>
+                    </div>
+                    <div class="input-row">
+                        <div class="input-label"><strong>Potencia [EE-001]</strong><small>Límites: 2500 - 4500 kW</small></div>
+                        <div class="input-control"><input type="number" id="inPotencia" value="2500" min="2500" max="4500" oninput="ejecutarCalculos()"></div>
+                    </div>
+                </div>
+
+                <div class="input-group">
+                    <div class="group-title">Balance de Masa y Flujos</div>
+                    <div class="input-row">
+                        <div class="input-label"><strong>Alimentación (TPH)</strong><small>Límites: 150 - 450</small></div>
+                        <div class="input-control"><input type="number" id="inTPH" value="200" min="150" max="450" oninput="ejecutarCalculos()"></div>
+                    </div>
+                    <div class="input-row">
+                        <div class="input-label"><strong>Agua Cabeza (Molino)</strong><small>Límites: 50 - 150 m³/h</small></div>
+                        <div class="input-control"><input type="number" id="inAguaMolino" value="85" min="50" max="150" oninput="ejecutarCalculos()"></div>
+                    </div>
+                    <div class="input-row">
+                        <div class="input-label"><strong>Agua Dilución (Cajón)</strong><small>Límites: 100 - 400 m³/h</small></div>
+                        <div class="input-control"><input type="number" id="inAguaCajon" value="305" min="100" max="400" oninput="ejecutarCalculos()"></div>
+                    </div>
+                </div>
+
+                <div class="input-group">
+                    <div class="group-title">Granulometría (Análisis Láser)</div>
+                    <div class="input-row">
+                        <div class="input-label"><strong>Alimento F80 (µm)</strong><small>Límites: 2500 - 4200</small></div>
+                        <div class="input-control"><input type="number" id="inF80" value="4200" min="2500" max="4200" oninput="ejecutarCalculos()"></div>
+                    </div>
+                    <div class="input-row">
+                        <div class="input-label"><strong>Producto P80 (µm)</strong><small>Límites: 100 - 180</small></div>
+                        <div class="input-control"><input type="number" id="inP80" value="110" min="100" max="180" oninput="ejecutarCalculos()"></div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="col-derecha">
+                <div class="status-banner status-ok" id="bannerEstado">
+                    <span id="txtEstadoPrincipal"> MOLIENDA EN CURSO - PARÁMETROS ESTABLES</span>
+                </div>
+
+                <div class="mill-view">
+                    <div class="mill-circle mill-active" id="molinoVisual">
+                        <div class="mill-axle"></div>
+                    </div>
+                    <strong style="font-size: 12px; color: #64748b; text-transform: uppercase;" id="lblTextoMolino">Rotación Constante (Moliendo)</strong>
+                </div>
+
+                <div class="kpi-grid">
+                    <div class="kpi-card">
+                        <div class="kpi-title">Consumo Específico (Ec)</div>
+                        <span class="kpi-val" id="outEc">0.00</span> <span class="kpi-unit">kWh/t</span>
+                        <div class="progress-track"><div class="progress-fill" id="barEc"></div></div>
+                    </div>
+
+                    <div class="kpi-card">
+                        <div class="kpi-title">% Sólidos Molino (Interno)</div>
+                        <span class="kpi-val" id="outCwMolino">0.0</span> <span class="kpi-unit">%</span>
+                        <div class="progress-track"><div class="progress-fill" id="barCwMolino"></div></div>
+                    </div>
+
+                    <div class="kpi-card">
+                        <div class="kpi-title">% Sólidos Salida (Total)</div>
+                        <span class="kpi-val" id="outCw">0.0</span> <span class="kpi-unit">%</span>
+                        <div class="progress-track"><div class="progress-fill" id="barCw"></div></div>
+                    </div>
+
+                    <div class="kpi-card" style="border-color: #38bdf8; background-color: #f0f9ff;">
+                        <div class="kpi-title" style="color: #0369a1;">Densidad Pulpa Salida</div>
+                        <span class="kpi-val" style="color: #0369a1;" id="outDensidad">0</span> <span class="kpi-unit">g/L</span>
+                        <div class="progress-track"><div class="progress-fill" style="background-color: #0ea5e9;" id="barDensidad"></div></div>
+                    </div>
+
+                    <div class="kpi-card">
+                        <div class="kpi-title">Work Index Operativo (Wio)</div>
+                        <span class="kpi-val" id="outWi">0.00</span> <span class="kpi-unit">kWh/t</span>
+                        <div class="progress-track"><div class="progress-fill" id="barWi"></div></div>
+                    </div>
+                </div>
+
+                <button class="btn-export" id="btnExportar" onclick="exportarReporte()">
+                    Descargar Reporte Metalúrgico (CSV)
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        let datosExcel = [];
+        let indiceExcel = 0;
+
+        const GRAVEDAD_ESPECIFICA_MINERAL = 3.1; 
+        const WORK_INDEX_DISENO = 14.2; 
+
+        window.onload = function() { ejecutarCalculos(); };
+
+        function importarExcel(input) {
+            const file = input.files[0];
+            if (!file) return;
+            
+            const reader = new FileReader();
+            reader.onload = function(e) {
+                const data = new Uint8Array(e.target.result);
+                const workbook = XLSX.read(data, { type: 'array' });
+                
+                let nombrePestana = workbook.SheetNames.find(n => {
+                    let nLimpio = n.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+                    return nLimpio.includes("datos") && nLimpio.includes("historicos");
+                });
+                if (!nombrePestana && workbook.SheetNames.length > 1) nombrePestana = workbook.SheetNames[1];
+                if (!nombrePestana) nombrePestana = workbook.SheetNames[0];
+
+                let filasCrudas = XLSX.utils.sheet_to_json(workbook.Sheets[nombrePestana], { header: 1 });
+                let idxCabecera = filasCrudas.findIndex(fila => fila.some(c => {
+                    let txt = String(c).toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+                    return txt.includes("timestamp") || txt.includes("marca de tiempo");
+                }));
+                if (idxCabecera === -1) idxCabecera = 0;
+
+                let cabeceras = filasCrudas[idxCabecera].map(c => String(c).replace(/\n/g, " ").trim());
+                datosExcel = [];
+                
+                for (let i = idxCabecera + 1; i < filasCrudas.length; i++) {
+                    if (filasCrudas[i].length > 0 && filasCrudas[i].some(cell => cell !== null && cell !== "")) {
+                        let filaObj = {};
+                        cabeceras.forEach((col, j) => { filaObj[col] = filasCrudas[i][j]; });
+                        datosExcel.push(filaObj);
+                    }
+                }
+
+                if (datosExcel.length > 0) {
+                    indiceExcel = 0;
+                    document.getElementById("controlesNav").style.display = "flex";
+                    document.getElementById("btnExportar").disabled = false;
+                    cargarFilaAInputs();
+                }
+            };
+            reader.readAsArrayBuffer(file);
+        }
+
+        function cargarFilaAInputs() {
+            let fila = datosExcel[indiceExcel];
+            
+            function buscar(tag, alt) {
+                let llave = Object.keys(fila).find(k => {
+                    let kLimpio = k.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+                    return kLimpio.includes(tag.toLowerCase()) || (alt && kLimpio.includes(alt.toLowerCase()));
+                });
+                return llave ? fila[llave] : null;
+            }
+
+            document.getElementById("inTPH").value = parseFloat(buscar("fit-001", "alimentacion")) || 0;
+            document.getElementById("inPotencia").value = parseFloat(buscar("ee-001", "potencia")) || 0;
+            document.getElementById("inF80").value = parseFloat(buscar("ait-008", "f80")) || 0;
+            document.getElementById("inP80").value = parseFloat(buscar("ait-009", "p80")) || 0;
+            
+            // Intenta buscar columnas específicas para el agua. Si no existen en tu Excel antiguo, usa valores por defecto para que no falle.
+            document.getElementById("inAguaMolino").value = parseFloat(buscar("agua_molino", "cabeza")) || 85;
+            document.getElementById("inAguaCajon").value = parseFloat(buscar("fit-005", "agua")) || 305;
+
+            let estTxt = String(buscar("xs-001", "estado") || "").toUpperCase();
+            document.getElementById("inEstado").value = (estTxt.includes("ACTIVO") || estTxt.includes("RUN") || estTxt.includes("1")) ? "ACTIVO" : "PARADA";
+            document.getElementById("lblFila").innerText = `REGISTRO: ${indiceExcel + 1} / ${datosExcel.length}`;
+            
+            document.getElementById("btnPrev").disabled = (indiceExcel === 0);
+            document.getElementById("btnNext").disabled = (indiceExcel === datosExcel.length - 1);
+
+            ejecutarCalculos();
+        }
+
+        function cambiarFila(paso) {
+            indiceExcel += paso;
+            if (indiceExcel < 0) indiceExcel = 0;
+            if (indiceExcel >= datosExcel.length) indiceExcel = datosExcel.length - 1;
+            cargarFilaAInputs();
+        }
+
+        function ejecutarCalculos() {
+            let tph = parseFloat(document.getElementById("inTPH").value) || 0;
+            let kw = parseFloat(document.getElementById("inPotencia").value) || 0;
+            let f80 = parseFloat(document.getElementById("inF80").value) || 0;
+            let p80 = parseFloat(document.getElementById("inP80").value) || 0;
+            
+            let aguaMolino = parseFloat(document.getElementById("inAguaMolino").value) || 0; 
+            let aguaCajon = parseFloat(document.getElementById("inAguaCajon").value) || 0;
+            let aguaTotal = aguaMolino + aguaCajon;
+            
+            let estado = document.getElementById("inEstado").value;
+
+            let banner = document.getElementById("bannerEstado");
+            let txtPrin = document.getElementById("txtEstadoPrincipal");
+            let molino = document.getElementById("molinoVisual");
+            let lblMolino = document.getElementById("lblTextoMolino");
+            let barWi = document.getElementById("barWi");
+
+            if (estado === "PARADA" || tph <= 0) {
+                molino.className = "mill-circle"; 
+                lblMolino.innerText = "EQUIPO ENCLAVADO (NO HAY MOLIENDA)";
+                
+                banner.className = "status-banner status-trip";
+                txtPrin.innerText = "⏸ EQUIPO DETENIDO (TRIP) O SIN ALIMENTACIÓN";
+                
+                document.getElementById("outEc").innerText = "0.00";
+                document.getElementById("outCwMolino").innerText = "0.0";
+                document.getElementById("outCw").innerText = "0.0";
+                document.getElementById("outDensidad").innerText = "0";
+                document.getElementById("outWi").innerText = "0.00";
+                document.getElementById("outWi").className = "kpi-val";
+                
+                document.getElementById("barEc").style.width = "0%";
+                document.getElementById("barCwMolino").style.width = "0%";
+                document.getElementById("barCw").style.width = "0%";
+                document.getElementById("barDensidad").style.width = "0%";
+                barWi.style.width = "0%";
+                barWi.className = "progress-fill"; 
+                return;
+            }
+
+            molino.className = "mill-circle mill-active";
+            lblMolino.innerText = "Rotación Constante (Moliendo)";
+
+            let ec = kw / tph;
+            
+            // Cálculo Interno del Molino
+            let masaMolino = tph + aguaMolino;
+            let pctSolidosMolino = masaMolino > 0 ? (tph / masaMolino) * 100 : 0;
+
+            // Cálculo Global de Salida
+            let masaTotal = tph + aguaTotal;
+            let pctSolidosSalida = masaTotal > 0 ? (tph / masaTotal) * 100 : 0;
+            
+            let volumenSolidos = tph / GRAVEDAD_ESPECIFICA_MINERAL;
+            let volumenTotal = volumenSolidos + aguaTotal;
+            let densidadPulpa = volumenTotal > 0 ? (masaTotal / volumenTotal) * 1000 : 0;
+
+            let wiOp = 0;
+            if (p80 > 0 && f80 > 0 && f80 > p80) {
+                let factorBond = (1 / Math.sqrt(p80)) - (1 / Math.sqrt(f80));
+                wiOp = factorBond > 0 ? (ec / (10 * factorBond)) : 0;
+            }
+
+            document.getElementById("outEc").innerText = ec.toFixed(2);
+            document.getElementById("outCwMolino").innerText = pctSolidosMolino.toFixed(1);
+            document.getElementById("outCw").innerText = pctSolidosSalida.toFixed(1);
+            document.getElementById("outDensidad").innerText = densidadPulpa.toFixed(0);
+            document.getElementById("outWi").innerText = wiOp.toFixed(2);
+
+            document.getElementById("barEc").style.width = Math.min((ec / 25) * 100, 100) + "%";
+            document.getElementById("barCwMolino").style.width = Math.min(pctSolidosMolino, 100) + "%";
+            document.getElementById("barCw").style.width = Math.min(pctSolidosSalida, 100) + "%";
+            document.getElementById("barDensidad").style.width = Math.min((densidadPulpa / 1600) * 100, 100) + "%";
+            barWi.style.width = Math.min((wiOp / 20) * 100, 100) + "%";
+
+            if (wiOp > (WORK_INDEX_DISENO * 1.15)) {
+                banner.className = "status-banner status-warn";
+                txtPrin.innerText = " ALERTA: MINERAL DEMASIADO DURO O SOBRECARGA";
+                document.getElementById("outWi").className = "kpi-val val-danger";
+                barWi.className = "progress-fill fill-danger";
+            } else {
+                banner.className = "status-banner status-ok";
+                txtPrin.innerText = " MOLIENDA EN CURSO - PARÁMETROS ESTABLES";
+                document.getElementById("outWi").className = "kpi-val";
+                barWi.className = "progress-fill";
+            }
+        }
+        
+        function exportarReporte() {
+            let btn = document.getElementById("btnExportar");
+            btn.innerHTML = "⏳ GENERANDO REPORTE...";
+            
+            setTimeout(() => { 
+                let tph = document.getElementById("inTPH").value;
+                let kw = document.getElementById("inPotencia").value;
+                let aguaM = document.getElementById("inAguaMolino").value;
+                let aguaC = document.getElementById("inAguaCajon").value;
+                let densidad = document.getElementById("outDensidad").innerText;
+                let solidos = document.getElementById("outCw").innerText;
+                let wio = document.getElementById("outWi").innerText;
+                let fecha = new Date().toLocaleString();
+                
+                let csvContent = "data:text/csv;charset=utf-8,";
+                csvContent += "Fecha/Hora,Alimentacion (TPH),Potencia (kW),Agua Molino (m3/h),Agua Cajon (m3/h),Densidad Final (g/L),Solidos Salida (%),Work Index (kWh/t)\n";
+                csvContent += `${fecha},${tph},${kw},${aguaM},${aguaC},${densidad},${solidos},${wio}\n`;
+                
+                let encodedUri = encodeURI(csvContent);
+                let link = document.createElement("a");
+                link.setAttribute("href", encodedUri);
+                link.setAttribute("download", "Reporte_Operativo_Molienda.csv");
+                document.body.appendChild(link);
+                link.click();
+                document.body.removeChild(link);
+                
+                btn.innerHTML = " REPORTE DESCARGADO CORRECTAMENTE"; 
+                setTimeout(() => { 
+                    btn.innerHTML = "Descargar Reporte Metalúrgico (CSV)"; 
+                }, 3000);
+            }, 800);
+        }
+    </script>
+</body>
+</html>
